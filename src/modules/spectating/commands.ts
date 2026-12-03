@@ -1,15 +1,13 @@
 import { CommandPermissionLevel, CustomCommandStatus, GameMode, Player, system } from "@minecraft/server";
-import { CustomCommandBuilder } from "../../core/CustomCommandManager/main.ts";
+import { CustomCommandBuilder } from "@hosikuzu/shared/core/CustomCommandManager";
 import { exclusionTagList } from "./config.ts";
 import { spectatingForm } from "./form.ts";
 import { SpectatingManager } from "./manager.ts";
 
 new CustomCommandBuilder()
-    .details({
-        name: "setspectating",
-        description: "spectating",
-        permissionLevel: CommandPermissionLevel.Any,
-    })
+    .setName('setspectating')
+    .setDescription('spectating')
+    .setPermissionLevel(CommandPermissionLevel.Any)
     .playerSelector("player", true)
     .handler((origin, selectedPlayers) => {
         if (!(origin.sourceEntity instanceof Player)) {
@@ -43,11 +41,9 @@ new CustomCommandBuilder()
     .register();
 
 new CustomCommandBuilder()
-    .details({
-        name: "spectating",
-        description: "spectating",
-        permissionLevel: CommandPermissionLevel.Any,
-    })
+    .setName('spectating')
+    .setDescription('spectating')
+    .setPermissionLevel(CommandPermissionLevel.Any)
     .handler((origin) => {
         if (!(origin.sourceEntity instanceof Player)) {
             return { message: "this can only be called by the player", status: CustomCommandStatus.Failure };

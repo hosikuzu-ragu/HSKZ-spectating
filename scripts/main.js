@@ -1,3 +1,256 @@
+// node_modules/@hosikuzu/shared/src/core/CustomCommandManager/config.ts
+var CustomCommandConfig = {
+  // pack 側が setCustomCommandNameSpace() で設定するまで空。
+  // 未設定のままコマンドを組み立てると名前が ":コマンド名" になってしまうので、
+  // パックのエントリ冒頭で必ず設定すること。
+  NAME_SPACE: "",
+  defaultSettings: {
+    cheatsRequired: true
+  }
+};
+function setCustomCommandNameSpace(nameSpace) {
+  CustomCommandConfig.NAME_SPACE = nameSpace;
+}
+
+// node_modules/@hosikuzu/shared/src/core/CustomCommandManager/main.ts
+import {
+  CustomCommandParamType,
+  CustomCommandStatus,
+  system
+} from "@minecraft/server";
+var config = CustomCommandConfig;
+var CustomCommandLoaders = [];
+system.beforeEvents.startup.subscribe((ev) => {
+  for (const loader of CustomCommandLoaders) {
+    loader(ev);
+  }
+});
+var CustomCommandBuilder = class {
+  static success(message) {
+    return { message, status: CustomCommandStatus.Success };
+  }
+  static failure(message) {
+    return { message, status: CustomCommandStatus.Failure };
+  }
+  name;
+  description;
+  permissionLevel;
+  cheatsRequired;
+  #mandatoryParameters;
+  #optionalParameters;
+  #CCenums;
+  #handler;
+  constructor() {
+    this.name = void 0;
+    this.description = void 0;
+    this.permissionLevel = void 0;
+    this.cheatsRequired = config.defaultSettings.cheatsRequired;
+    this.#mandatoryParameters = [];
+    this.#optionalParameters = [];
+    this.#CCenums = [];
+    this.#handler = null;
+  }
+  /**
+   * Prepends the namespace to a given name and converts it to lower case.
+   */
+  #getNamespacedName(name) {
+    return `${config.NAME_SPACE}:${name.toLowerCase()}`;
+  }
+  /**
+   * Adds a command parameter, ensuring that mandatory parameters are not added after optional ones.
+   */
+  #addParameter(customCommandParameter, isOptional) {
+    if (isOptional) {
+      this.#optionalParameters.push(customCommandParameter);
+      return;
+    }
+    if (this.#optionalParameters.length > 0) {
+      throw new Error(
+        "You cannot add a mandatory parameter after adding an optional parameter."
+      );
+    }
+    this.#mandatoryParameters.push(customCommandParameter);
+  }
+  /**
+   * Creates a parameter object and adds it to the command.
+   */
+  #createAndAddParameter(name, type, isOptional) {
+    this.#addParameter(
+      {
+        name: this.#getNamespacedName(name),
+        type
+      },
+      isOptional
+    );
+  }
+  /** @deprecated */
+  details(customCommandDetails) {
+    this.name = this.#getNamespacedName(customCommandDetails.name);
+    this.description = customCommandDetails.description;
+    this.permissionLevel = customCommandDetails.permissionLevel;
+    if (customCommandDetails.cheatsRequired !== void 0)
+      this.cheatsRequired = customCommandDetails.cheatsRequired;
+    return this;
+  }
+  setName(name) {
+    this.name = this.#getNamespacedName(name);
+    return this;
+  }
+  setDescription(contents) {
+    this.description = contents;
+    return this;
+  }
+  setPermissionLevel(permissionLevel) {
+    this.permissionLevel = permissionLevel;
+    return this;
+  }
+  setCheatsRequired(cheatsRequired) {
+    this.cheatsRequired = cheatsRequired;
+  }
+  // ------parameters------
+  blockType(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.BlockType,
+      isOptional
+    );
+    return this;
+  }
+  boolean(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.Boolean,
+      isOptional
+    );
+    return this;
+  }
+  entitySelector(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.EntitySelector,
+      isOptional
+    );
+    return this;
+  }
+  entityType(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.EntityType,
+      isOptional
+    );
+    return this;
+  }
+  enum(name, values, isOptional = false) {
+    const namespacedName = this.#getNamespacedName(name);
+    this.#addParameter(
+      {
+        name: namespacedName,
+        type: CustomCommandParamType.Enum
+      },
+      isOptional
+    );
+    this.#CCenums.push({
+      name: namespacedName,
+      values
+    });
+    return this;
+  }
+  float(name, isOptional = false) {
+    this.#createAndAddParameter(name, CustomCommandParamType.Float, isOptional);
+    return this;
+  }
+  integer(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.Integer,
+      isOptional
+    );
+    return this;
+  }
+  itemtype(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.ItemType,
+      isOptional
+    );
+    return this;
+  }
+  location(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.Location,
+      isOptional
+    );
+    return this;
+  }
+  playerSelector(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.PlayerSelector,
+      isOptional
+    );
+    return this;
+  }
+  string(name, isOptional = false) {
+    this.#createAndAddParameter(
+      name,
+      CustomCommandParamType.String,
+      isOptional
+    );
+    return this;
+  }
+  // ------handler------
+  handler(handler) {
+    this.#handler = handler;
+    return this;
+  }
+  register() {
+    const loader = (ev) => {
+      const customCommandRegistry = ev.customCommandRegistry;
+      for (const CCenum of this.#CCenums) {
+        customCommandRegistry.registerEnum(CCenum.name, CCenum.values);
+      }
+      if (this.name !== void 0 && this.description !== void 0 && this.permissionLevel !== void 0) {
+        const customCommand = {
+          name: this.name,
+          description: this.description,
+          permissionLevel: this.permissionLevel,
+          cheatsRequired: this.cheatsRequired,
+          mandatoryParameters: this.#mandatoryParameters,
+          optionalParameters: this.#optionalParameters
+        };
+        if (this.#handler) {
+          customCommandRegistry.registerCommand(customCommand, this.#handler);
+        } else {
+          throw new Error("The handler is undefined.");
+        }
+      } else {
+        throw new Error(
+          `The parameters name, description, or permissionLevel is missing.
+name:${this.name}, description:${this.description}, permissionLevel:${this.permissionLevel}`
+        );
+      }
+    };
+    CustomCommandLoaders.push(loader);
+  }
+};
+
+// node_modules/@hosikuzu/shared/src/core/CustomCommandManager/manager.ts
+import {
+  CustomCommandParamType as CustomCommandParamType2,
+  CustomCommandStatus as CustomCommandStatus2,
+  system as system2
+} from "@minecraft/server";
+var CustomCommandLoaders2 = [];
+system2.beforeEvents.startup.subscribe((ev) => {
+  for (const loader of CustomCommandLoaders2) {
+    loader(ev);
+  }
+});
+
+// src/setup.ts
+setCustomCommandNameSpace("hkspectating");
+
 // src/modules/notifications/main.ts
 import { world as world2 } from "@minecraft/server";
 
@@ -78,7 +331,7 @@ function createEventManager(signals) {
 }
 
 // node_modules/@hosikuzu/shared/src/core/EventManager/generated/stable-2.10.0/signals.ts
-import { system, world } from "@minecraft/server";
+import { system as system3, world } from "@minecraft/server";
 var WorldBeforeEventSignals = {
   effectAdd: world.beforeEvents.effectAdd,
   entityHeal: world.beforeEvents.entityHeal,
@@ -159,11 +412,11 @@ var WorldAfterEventSignals = {
   worldLoad: world.afterEvents.worldLoad
 };
 var SystemBeforeEventSignals = {
-  shutdown: system.beforeEvents.shutdown,
-  startup: system.beforeEvents.startup
+  shutdown: system3.beforeEvents.shutdown,
+  startup: system3.beforeEvents.startup
 };
 var SystemAfterEventSignals = {
-  scriptEventReceive: system.afterEvents.scriptEventReceive
+  scriptEventReceive: system3.afterEvents.scriptEventReceive
 };
 var EventSignals = {
   WorldBeforeEventSignals,
@@ -193,175 +446,7 @@ eventManager.worldAfterEvent.on("worldLoad", () => {
 });
 
 // src/modules/spectating/commands.ts
-import { CommandPermissionLevel, CustomCommandStatus, GameMode as GameMode3, Player, system as system4 } from "@minecraft/server";
-
-// src/core/CustomCommandManager/main.ts
-import { CustomCommandParamType, system as system2 } from "@minecraft/server";
-
-// src/core/CustomCommandManager/config.ts
-var CustomCommandConfig = {
-  NameSpace: "hkspectating",
-  defaultSettings: {
-    cheatsRequired: true
-  }
-};
-
-// src/core/CustomCommandManager/main.ts
-var config = CustomCommandConfig;
-var CustomCommandNameSpace = config.NameSpace;
-var CustomCommandLoaders = [];
-system2.beforeEvents.startup.subscribe((ev) => {
-  for (const loader of CustomCommandLoaders) {
-    loader(ev);
-  }
-});
-var CustomCommandBuilder = class {
-  name;
-  description;
-  permissionLevel;
-  cheatsRequired;
-  #mandatoryParameters;
-  #optionalParameters;
-  #CCenums;
-  #handler;
-  constructor() {
-    this.name = void 0;
-    this.description = void 0;
-    this.permissionLevel = void 0;
-    this.cheatsRequired = config.defaultSettings.cheatsRequired;
-    this.#mandatoryParameters = [];
-    this.#optionalParameters = [];
-    this.#CCenums = [];
-    this.#handler = null;
-  }
-  /**
-   * Prepends the namespace to a given name and converts it to lower case.
-   */
-  #getNamespacedName(name) {
-    return `${config.NameSpace}:${name.toLowerCase()}`;
-  }
-  /**
-   * Adds a command parameter, ensuring that mandatory parameters are not added after optional ones.
-   */
-  #addParameter(customCommandParameter, isOptional) {
-    if (isOptional) {
-      this.#optionalParameters.push(customCommandParameter);
-      return;
-    }
-    if (this.#optionalParameters.length > 0) {
-      throw new Error("You cannot add a mandatory parameter after adding an optional parameter.");
-    }
-    this.#mandatoryParameters.push(customCommandParameter);
-  }
-  /**
-   * Creates a parameter object and adds it to the command.
-   */
-  #createAndAddParameter(name, type, isOptional) {
-    this.#addParameter(
-      {
-        name: this.#getNamespacedName(name),
-        type
-      },
-      isOptional
-    );
-  }
-  details(customCommandDetails) {
-    this.name = this.#getNamespacedName(customCommandDetails.name);
-    this.description = customCommandDetails.description;
-    this.permissionLevel = customCommandDetails.permissionLevel;
-    return this;
-  }
-  // ------parameters------
-  blockType(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.BlockType, isOptional);
-    return this;
-  }
-  boolean(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.Boolean, isOptional);
-    return this;
-  }
-  entitySelector(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.EntitySelector, isOptional);
-    return this;
-  }
-  entityType(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.EntityType, isOptional);
-    return this;
-  }
-  enum(name, values, isOptional = false) {
-    const namespacedName = this.#getNamespacedName(name);
-    this.#addParameter(
-      {
-        name: namespacedName,
-        type: CustomCommandParamType.Enum
-      },
-      isOptional
-    );
-    this.#CCenums.push({
-      name: namespacedName,
-      values
-    });
-    return this;
-  }
-  float(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.Float, isOptional);
-    return this;
-  }
-  integer(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.Integer, isOptional);
-    return this;
-  }
-  itemtype(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.ItemType, isOptional);
-    return this;
-  }
-  location(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.Location, isOptional);
-    return this;
-  }
-  playerSelector(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.PlayerSelector, isOptional);
-    return this;
-  }
-  string(name, isOptional = false) {
-    this.#createAndAddParameter(name, CustomCommandParamType.String, isOptional);
-    return this;
-  }
-  // ------handler------
-  handler(handler) {
-    this.#handler = handler;
-    return this;
-  }
-  register() {
-    const loader = (ev) => {
-      const customCommandRegistry = ev.customCommandRegistry;
-      for (const CCenum of this.#CCenums) {
-        customCommandRegistry.registerEnum(CCenum.name, CCenum.values);
-      }
-      if (this.name !== void 0 && this.description !== void 0 && this.permissionLevel !== void 0) {
-        const customCommand = {
-          name: this.name,
-          description: this.description,
-          permissionLevel: this.permissionLevel,
-          cheatsRequired: this.cheatsRequired,
-          mandatoryParameters: this.#mandatoryParameters,
-          optionalParameters: this.#optionalParameters
-        };
-        if (this.#handler) {
-          customCommandRegistry.registerCommand(customCommand, this.#handler);
-        } else {
-          throw new Error("The handler is undefined.");
-        }
-      } else {
-        throw new Error(
-          `The parameters name, description, or permissionLevel is missing.
-name:${this.name}, description:${this.description}, permissionLevel:${this.permissionLevel}`
-        );
-      }
-    };
-    CustomCommandLoaders.push(loader);
-  }
-};
+import { CommandPermissionLevel, CustomCommandStatus as CustomCommandStatus3, GameMode as GameMode3, Player, system as system5 } from "@minecraft/server";
 
 // src/modules/spectating/config.ts
 var exclusionTagList = [
@@ -373,7 +458,7 @@ import { GameMode as GameMode2, world as world3 } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 
 // src/modules/spectating/manager.ts
-import { GameMode, InputPermissionCategory, system as system3 } from "@minecraft/server";
+import { GameMode, InputPermissionCategory, system as system4 } from "@minecraft/server";
 var spectatingMap = /* @__PURE__ */ new WeakMap();
 var SpectatingManager = class {
   static setSpectatingState(player, target, options = {}) {
@@ -390,7 +475,7 @@ var SpectatingManager = class {
     } else {
       const state = spectatingMap.get(player);
       spectatingMap.delete(player);
-      system3.run(() => {
+      system4.run(() => {
         player.camera.clear();
       });
       player.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true);
@@ -429,48 +514,40 @@ var spectatingForm = async (player) => {
 };
 
 // src/modules/spectating/commands.ts
-new CustomCommandBuilder().details({
-  name: "setspectating",
-  description: "spectating",
-  permissionLevel: CommandPermissionLevel.Any
-}).playerSelector("player", true).handler((origin, selectedPlayers) => {
+new CustomCommandBuilder().setName("setspectating").setDescription("spectating").setPermissionLevel(CommandPermissionLevel.Any).playerSelector("player", true).handler((origin, selectedPlayers) => {
   if (!(origin.sourceEntity instanceof Player)) {
-    return { message: "this can only be called by the player", status: CustomCommandStatus.Failure };
+    return { message: "this can only be called by the player", status: CustomCommandStatus3.Failure };
   }
   const player = origin.sourceEntity;
   if (selectedPlayers === void 0) {
-    system4.run(() => {
+    system5.run(() => {
       SpectatingManager.setSpectatingState(player);
     });
-    return { status: CustomCommandStatus.Success };
+    return { status: CustomCommandStatus3.Success };
   }
   if (selectedPlayers && selectedPlayers[0] instanceof Player) {
     const targetPlayer = selectedPlayers[0];
     if (!exclusionTagList.some((tag) => player.hasTag(tag)) && player.getGameMode() !== GameMode3.Spectator || exclusionTagList.some((tag) => targetPlayer.hasTag(tag))) {
-      return { message: "you are not privileged", status: CustomCommandStatus.Failure };
+      return { message: "you are not privileged", status: CustomCommandStatus3.Failure };
     }
     if (player === targetPlayer) {
-      return { message: "the target is oneself", status: CustomCommandStatus.Failure };
+      return { message: "the target is oneself", status: CustomCommandStatus3.Failure };
     }
-    system4.run(() => {
+    system5.run(() => {
       SpectatingManager.setSpectatingState(player, targetPlayer);
     });
-    return { status: CustomCommandStatus.Success };
+    return { status: CustomCommandStatus3.Success };
   }
 }).register();
-new CustomCommandBuilder().details({
-  name: "spectating",
-  description: "spectating",
-  permissionLevel: CommandPermissionLevel.Any
-}).handler((origin) => {
+new CustomCommandBuilder().setName("spectating").setDescription("spectating").setPermissionLevel(CommandPermissionLevel.Any).handler((origin) => {
   if (!(origin.sourceEntity instanceof Player)) {
-    return { message: "this can only be called by the player", status: CustomCommandStatus.Failure };
+    return { message: "this can only be called by the player", status: CustomCommandStatus3.Failure };
   }
   const player = origin.sourceEntity;
   if (!exclusionTagList.some((tag) => player.hasTag(tag)) && player.getGameMode() !== GameMode3.Spectator) {
-    return { message: "you are not privileged", status: CustomCommandStatus.Failure };
+    return { message: "you are not privileged", status: CustomCommandStatus3.Failure };
   }
-  system4.run(() => {
+  system5.run(() => {
     spectatingForm(player);
   });
 }).register();
@@ -489,7 +566,7 @@ eventManager.worldAfterEvent.on("playerGameModeChange", (ev) => {
 import { ButtonState, EasingType, GameMode as GameMode5, InputButton, world as world4 } from "@minecraft/server";
 
 // src/core/Scheduler/main.ts
-import { system as system5 } from "@minecraft/server";
+import { system as system6 } from "@minecraft/server";
 var nextId = 0;
 var TaskScheduler = class _TaskScheduler {
   static tasks = /* @__PURE__ */ new Map();
@@ -523,9 +600,9 @@ var TaskScheduler = class _TaskScheduler {
     }
   }
 };
-system5.runInterval(() => {
+system6.runInterval(() => {
   for (const [interval, tasks] of TaskScheduler.tasks) {
-    if (system5.currentTick % interval !== 0) continue;
+    if (system6.currentTick % interval !== 0) continue;
     for (const task of tasks) {
       try {
         task.callback();
