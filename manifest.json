@@ -1,0 +1,41 @@
+{
+    "format_version": 2,
+    "header": {
+        "name": "HSKZ-spectating",
+        "description": "Spectating",
+        "uuid": "3ccf5842-136e-4673-b199-68f62d5dffd3",
+        "version": [
+            1,
+            0,
+            3
+        ],
+        "min_engine_version": [
+            1,
+            26,
+            0
+        ]
+    },
+    "modules": [
+        {
+            "type": "script",
+            "uuid": "70f5e295-bfa3-4ea3-a60e-d283413d38d3",
+            "version": [
+                1,
+                0,
+                0
+            ],
+            "language": "javascript",
+            "entry": "scripts/main.js"
+        }
+    ],
+    "dependencies": [
+        {
+            "module_name": "@minecraft/server",
+            "version": "2.10.0"
+        },
+        {
+            "module_name": "@minecraft/server-ui",
+            "version": "2.2.0"
+        }
+    ]
+}
