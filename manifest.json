@@ -5,9 +5,9 @@
         "description": "Spectating",
         "uuid": "3ccf5842-136e-4673-b199-68f62d5dffd3",
         "version": [
-            1,
+            2,
             0,
-            3
+            0
         ],
         "min_engine_version": [
             1,
